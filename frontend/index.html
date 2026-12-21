@@ -96,7 +96,7 @@
                     <button class="stats-badge" type="button" onclick="openFeedbackPreview()"
                         title="See latest feedback and submit yours">
                         <div class="stat">
-                            <h3 id="statCount">500+</h3>
+                            <h3 id="statCount">0</h3>
                             <p>Happy Customers</p>
                         </div>
                     </button>
@@ -2069,17 +2069,16 @@ _Hello S A Product, I would like to place this cake order. Please confirm availa
             const count = list.length;
             const el = document.getElementById('statCount');
             if (!el) return;
-            const baseCount = 500;
-            el.textContent = `${baseCount + count}+`;
+            el.textContent = String(count);
         }
 
         async function updateCakeImagePlaceholder() {
             const list = await fetchFeedbackList();
-            const latestFeedback = list[0] || list[list.length - 1];
+            const latestWithImage = list.find(f => f && f.image && !f.image.includes('bg photo.jpg')) || list[0];
             const placeholder = document.querySelector('.cake-image-placeholder');
             
-            if (latestFeedback && latestFeedback.image && placeholder) {
-                placeholder.style.backgroundImage = `url('${latestFeedback.image}')`;
+            if (latestWithImage && latestWithImage.image && placeholder) {
+                placeholder.style.backgroundImage = `url("${latestWithImage.image}")`;
                 placeholder.style.backgroundSize = 'cover';
                 placeholder.style.backgroundPosition = 'center';
                 const icon = placeholder.querySelector('i.fa-cake-candles');
