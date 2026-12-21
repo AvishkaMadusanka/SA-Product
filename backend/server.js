@@ -14,7 +14,7 @@ const { errorHandler } = require('./middleware/errorHandler');
 const { authenticate, requireRole } = require('./middleware/auth');
 const { globalLimiter } = require('./middleware/rateLimiter');
 const nosqlSanitize = require('./middleware/nosqlSanitize');
-const { readData, connectDB, isMongoConnected } = require('./config/db');
+const { readData, connectDB, isMongoEnabled, isMongoConnected } = require('./config/db');
 const { isCloudinaryEnabled } = require('./config/cloudinary');
 const Cake = require('./models/Cake');
 const Order = require('./models/Order');
@@ -98,8 +98,18 @@ app.use(
   })
 );
 
-// 3. Global Rate Limiter
+// 3. Global Rate Limiter & Serverless DB Connection
 app.use('/api', globalLimiter);
+app.use('/api', async (req, res, next) => {
+  try {
+    if (isMongoEnabled() && !isMongoConnected()) {
+      await connectDB();
+    }
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
 
 // 4. Body Parsers (supports photo uploads while bounding auth payloads)
 app.use('/api/auth', express.json({ limit: '100kb' }));
