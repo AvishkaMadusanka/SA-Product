@@ -98,6 +98,30 @@ app.use(
   })
 );
 
+// 6. Health Check Endpoint (reports storage mode without leaking secrets)
+app.get('/api/health', async (req, res) => {
+  let storage = 'local-json';
+  let dbError = null;
+  if (isMongoEnabled()) {
+    try {
+      if (!isMongoConnected()) {
+        await connectDB();
+      }
+      storage = isMongoConnected() ? 'mongodb' : 'mongodb-disconnected';
+    } catch (err) {
+      storage = 'mongodb-error';
+      dbError = err.message;
+    }
+  }
+  res.json({
+    status: 'online',
+    timestamp: new Date().toISOString(),
+    service: 'SA Product Cake Bakery API',
+    storage,
+    ...(dbError ? { dbError } : {})
+  });
+});
+
 // 3. Global Rate Limiter & Serverless DB Connection
 app.use('/api', globalLimiter);
 app.use('/api', async (req, res, next) => {
@@ -119,15 +143,6 @@ app.use(nosqlSanitize);
 
 // 5. Serve frontend static files
 app.use(express.static(path.join(__dirname, '..', 'frontend')));
-
-// 6. Health Check Endpoint
-app.get('/api/health', (req, res) => {
-  res.json({
-    status: 'online',
-    timestamp: new Date().toISOString(),
-    service: 'SA Product Cake Bakery API'
-  });
-});
 
 // 7. Protected Admin Dashboard Stats Endpoint (RBAC: Admin or Staff)
 app.get('/api/stats', authenticate, requireRole('admin', 'staff'), async (req, res) => {
