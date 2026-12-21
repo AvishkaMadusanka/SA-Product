@@ -13,7 +13,12 @@ const feedbackRoutes = require('./routes/feedbackRoutes');
 const { errorHandler } = require('./middleware/errorHandler');
 const { authenticate, requireRole } = require('./middleware/auth');
 const { globalLimiter } = require('./middleware/rateLimiter');
-const { readData } = require('./config/db');
+const nosqlSanitize = require('./middleware/nosqlSanitize');
+const { readData, connectDB, isMongoConnected } = require('./config/db');
+const { isCloudinaryEnabled } = require('./config/cloudinary');
+const Cake = require('./models/Cake');
+const Order = require('./models/Order');
+const Feedback = require('./models/Feedback');
 const logger = require('./utils/logger');
 
 const app = express();
@@ -25,6 +30,7 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 // 1. Security Headers & Content Security Policy (CSP) compatible with site resources
+app.disable('x-powered-by');
 app.use(
   helmet({
     contentSecurityPolicy: {
@@ -44,17 +50,27 @@ app.use(
           "https://cdnjs.cloudflare.com",
           "https://fonts.gstatic.com"
         ],
-        imgSrc: ["'self'", "data:", "blob:"],
+        imgSrc: ["'self'", "data:", "blob:", "https://res.cloudinary.com"],
         connectSrc: ["'self'", "https://api.whatsapp.com", "https://wa.me"],
         objectSrc: ["'none'"],
         frameAncestors: ["'self'"],
         upgradeInsecureRequests: process.env.NODE_ENV === 'production' ? [] : null
       }
     },
+    frameguard: { action: 'sameorigin' },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    hsts: process.env.NODE_ENV === 'production'
+      ? { maxAge: 31536000, includeSubDomains: true }
+      : false,
     crossOriginEmbedderPolicy: false,
     crossOriginResourcePolicy: { policy: "cross-origin" }
   })
 );
+
+app.use((req, res, next) => {
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  next();
+});
 
 // 2. CORS Configuration
 const allowedOrigins = [
@@ -71,7 +87,10 @@ app.use(
       if (!origin || allowedOrigins.includes(origin) || origin.startsWith('file://')) {
         return callback(null, true);
       }
-      return callback(null, true); // Dev flexible, restrict in prod
+      if (process.env.NODE_ENV === 'production') {
+        return callback(new Error('Not allowed by CORS'));
+      }
+      return callback(null, true); // Dev flexible, restricted in prod
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
@@ -82,9 +101,11 @@ app.use(
 // 3. Global Rate Limiter
 app.use('/api', globalLimiter);
 
-// 4. Body Parsers (supports photo uploads for custom cakes & customer feedback)
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+// 4. Body Parsers (supports photo uploads while bounding auth payloads)
+app.use('/api/auth', express.json({ limit: '100kb' }));
+app.use(express.json({ limit: '15mb' }));
+app.use(express.urlencoded({ extended: true, limit: '15mb' }));
+app.use(nosqlSanitize);
 
 // 5. Serve frontend static files
 app.use(express.static(path.join(__dirname, '..', 'frontend')));
@@ -99,8 +120,32 @@ app.get('/api/health', (req, res) => {
 });
 
 // 7. Protected Admin Dashboard Stats Endpoint (RBAC: Admin or Staff)
-app.get('/api/stats', authenticate, requireRole('admin', 'staff'), (req, res) => {
+app.get('/api/stats', authenticate, requireRole('admin', 'staff'), async (req, res) => {
   try {
+    if (isMongoConnected()) {
+      const [totalProducts, totalOrders, pendingOrders, completedOrders, totalFeedback, revenueAgg] =
+        await Promise.all([
+          Cake.countDocuments(),
+          Order.countDocuments(),
+          Order.countDocuments({ status: /^pending$/i }),
+          Order.countDocuments({ status: /^delivered$/i }),
+          Feedback.countDocuments(),
+          Order.aggregate([{ $group: { _id: null, total: { $sum: { $ifNull: ['$totalPrice', 0] } } } }])
+        ]);
+
+      return res.json({
+        success: true,
+        data: {
+          totalProducts,
+          totalOrders,
+          pendingOrders,
+          completedOrders,
+          totalFeedback,
+          totalRevenue: revenueAgg[0]?.total || 0
+        }
+      });
+    }
+
     const orders = readData('orders.json');
     const cakes = readData('cakes.json');
     const feedback = readData('feedback.json');
@@ -137,15 +182,19 @@ app.use(errorHandler);
 
 // Start server only when run directly (enables supertest imports without port collisions)
 if (require.main === module) {
-  app.listen(PORT, () => {
-    logger.info(`🎂 SA Product Backend running at http://localhost:${PORT}`);
-    logger.info(`📄 API Health Check: http://localhost:${PORT}/api/health`);
-    logger.info(`🔐 Auth API: http://localhost:${PORT}/api/auth`);
-    logger.info(`🍰 Cakes API: http://localhost:${PORT}/api/cakes`);
-    logger.info(`📦 Orders API: http://localhost:${PORT}/api/orders`);
-    logger.info(`💬 Feedback API: http://localhost:${PORT}/api/feedback`);
-    logger.info(`📊 Admin Stats: http://localhost:${PORT}/api/stats`);
-  });
+  connectDB()
+    .then(() => {
+      app.listen(PORT, () => {
+        logger.info(`🎂 SA Product Backend running at http://localhost:${PORT}`);
+        logger.info(`🗄️  Storage Mode: ${isMongoConnected() ? 'MongoDB Atlas' : 'Local JSON files'}`);
+        logger.info(`🖼️  Image Cloud: ${isCloudinaryEnabled() ? 'Cloudinary enabled' : 'Local/Inline fallback'}`);
+        logger.info(`📄 API Health Check: http://localhost:${PORT}/api/health`);
+      });
+    })
+    .catch((err) => {
+      logger.error('Failed to start server due to database error', { error: err.message });
+      process.exit(1);
+    });
 }
 
 module.exports = app;

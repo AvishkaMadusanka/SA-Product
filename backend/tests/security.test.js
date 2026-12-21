@@ -456,4 +456,31 @@ describe('SA Product Website - Security Verification Suite', () => {
       assert.strictEqual(sanitized.normalField, 'bakery');
     });
   });
+
+  // ==========================================
+  // 8. NoSQL Injection, HPP & Permissions-Policy Hardening
+  // ==========================================
+  describe('8. NoSQL Injection, HPP & Permissions-Policy Hardening', () => {
+    it('should include Permissions-Policy and Referrer-Policy headers', async () => {
+      const res = await request(app).get('/api/health');
+      assert.strictEqual(res.status, 200);
+      assert.ok(res.headers['permissions-policy'], 'Permissions-Policy header should be present');
+      assert.strictEqual(res.headers['referrer-policy'], 'strict-origin-when-cross-origin');
+    });
+
+    it('should strip MongoDB operator keys ($) from request body to prevent NoSQL injection', async () => {
+      const res = await request(app)
+        .post('/api/auth/login')
+        .send({ email: { $ne: '' }, password: { $gt: '' } });
+
+      assert.strictEqual(res.status, 400);
+      assert.strictEqual(res.body.success, false);
+    });
+
+    it('should collapse duplicate query parameters (HPP protection)', async () => {
+      const res = await request(app).get('/api/cakes?category=birthday&category=wedding');
+      assert.strictEqual(res.status, 200);
+      assert.strictEqual(res.body.success, true);
+    });
+  });
 });

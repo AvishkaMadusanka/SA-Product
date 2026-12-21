@@ -1,20 +1,22 @@
-/**
- * User Model Schema Definition
- * Supports Role-Based Access Control (RBAC): admin, staff, customer
- */
+const mongoose = require('mongoose');
 
-const UserSchema = {
-  id: { type: String, required: true },
-  email: { type: String, required: true, unique: true },
-  passwordHash: { type: String, required: true },
-  name: { type: String, required: true },
-  role: {
-    type: String,
-    enum: ['admin', 'staff', 'customer'],
-    default: 'customer'
+const userSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    passwordHash: { type: String, required: true },
+    name: { type: String, required: true, trim: true },
+    role: {
+      type: String,
+      enum: ['admin', 'staff', 'customer'],
+      default: 'customer'
+    },
+    lastLogin: { type: Date }
   },
-  createdAt: { type: Date, default: Date.now },
-  lastLogin: { type: Date }
-};
+  {
+    timestamps: { createdAt: 'createdAt', updatedAt: 'updatedAt' },
+    versionKey: false
+  }
+);
 
-module.exports = UserSchema;
+module.exports = mongoose.models.User || mongoose.model('User', userSchema);

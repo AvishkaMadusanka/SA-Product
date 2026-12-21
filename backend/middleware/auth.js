@@ -3,9 +3,15 @@ const logger = require('../utils/logger');
 
 const getJwtSecret = () => {
   const secret = process.env.JWT_SECRET;
-  if (!secret || secret.length < 16) {
-    logger.warn('JWT_SECRET is unset or too short. Using fallback for non-production environments.');
-    return secret || 'insecure_development_jwt_secret_fallback_key_32chars';
+  const isPlaceholder = secret && secret.includes('replace_with');
+  if (!secret || secret.length < 32 || isPlaceholder) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('CRITICAL SECURITY ERROR: JWT_SECRET must be set to a strong random string (>= 32 chars) in production.');
+    }
+    if (!secret || secret.length < 16) {
+      logger.warn('JWT_SECRET is unset or too short. Using fallback for non-production environments.');
+      return secret || 'insecure_development_jwt_secret_fallback_key_32chars';
+    }
   }
   return secret;
 };

@@ -1,7 +1,8 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { readData, writeData } = require('../config/db');
+const { readData, writeData, isMongoConnected } = require('../config/db');
 const { getJwtSecret } = require('../middleware/auth');
+const User = require('../models/User');
 const logger = require('../utils/logger');
 
 const USERS_FILE = 'users.json';
@@ -11,10 +12,14 @@ const SALT_ROUNDS = 12;
 const register = async (req, res) => {
   try {
     const { email, password, name, role, bootstrapToken } = req.body;
-    const users = readData(USERS_FILE);
+    const normalizedEmail = email.toLowerCase();
+    const useMongo = isMongoConnected();
 
-    // Check if user already exists
-    const existing = users.find(u => u.email.toLowerCase() === email.toLowerCase());
+    const users = useMongo ? null : readData(USERS_FILE);
+    const existing = useMongo
+      ? await User.findOne({ email: normalizedEmail }).lean()
+      : users.find(u => u.email.toLowerCase() === normalizedEmail);
+
     if (existing) {
       logger.securityAudit({
         event: 'REGISTRATION_DUPLICATE_ATTEMPT',
@@ -28,7 +33,9 @@ const register = async (req, res) => {
     // Role assignment logic:
     // Only allow 'admin' or 'staff' role if bootstrapToken matches or if existing admin registers them
     let assignedRole = 'customer';
-    const isFirstUser = users.length === 0;
+    const isFirstUser = useMongo
+      ? (await User.countDocuments()) === 0
+      : users.length === 0;
     const validBootstrap = process.env.ADMIN_BOOTSTRAP_TOKEN &&
       bootstrapToken &&
       String(bootstrapToken) === String(process.env.ADMIN_BOOTSTRAP_TOKEN);
@@ -52,20 +59,23 @@ const register = async (req, res) => {
       }
     }
 
-    // Hash password with strong salt rounds
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
 
     const newUser = {
       id: 'usr-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7),
-      email: email.toLowerCase(),
+      email: normalizedEmail,
       name,
       role: assignedRole,
       passwordHash,
       createdAt: new Date().toISOString()
     };
 
-    users.push(newUser);
-    writeData(USERS_FILE, users);
+    if (useMongo) {
+      await User.create(newUser);
+    } else {
+      users.push(newUser);
+      writeData(USERS_FILE, users);
+    }
 
     logger.securityAudit({
       event: 'USER_REGISTERED',
@@ -75,7 +85,6 @@ const register = async (req, res) => {
       details: { role: assignedRole, email: newUser.email }
     });
 
-    // Generate JWT token
     const token = jwt.sign(
       { id: newUser.id, email: newUser.email, role: newUser.role, name: newUser.name },
       getJwtSecret(),
@@ -103,11 +112,14 @@ const register = async (req, res) => {
 const login = async (req, res) => {
   try {
     const { email, password } = req.body;
-    const users = readData(USERS_FILE);
+    const normalizedEmail = email.toLowerCase();
+    const useMongo = isMongoConnected();
 
-    const user = users.find(u => u.email.toLowerCase() === email.toLowerCase());
+    const users = useMongo ? null : readData(USERS_FILE);
+    const user = useMongo
+      ? await User.findOne({ email: normalizedEmail })
+      : users.find(u => u.email.toLowerCase() === normalizedEmail);
 
-    // Constant-time check or uniform error to prevent user enumeration
     if (!user) {
       logger.securityAudit({
         event: 'LOGIN_FAILURE',
@@ -115,7 +127,6 @@ const login = async (req, res) => {
         status: 'FAILED',
         details: { email, reason: 'User not found' }
       });
-      // Perform fake compare to prevent timing attack
       await bcrypt.compare(password, '$2a$12$e80x6k96P6L5uY37O7zUte0v53C8wJq27hS5B1v3C9P9P9P9P9P9P');
       return res.status(401).json({ success: false, message: 'Invalid email or password.' });
     }
@@ -132,9 +143,13 @@ const login = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid email or password.' });
     }
 
-    // Update lastLogin
-    user.lastLogin = new Date().toISOString();
-    writeData(USERS_FILE, users);
+    if (useMongo) {
+      user.lastLogin = new Date();
+      await user.save();
+    } else {
+      user.lastLogin = new Date().toISOString();
+      writeData(USERS_FILE, users);
+    }
 
     logger.securityAudit({
       event: 'LOGIN_SUCCESS',
