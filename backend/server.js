@@ -77,6 +77,8 @@ const allowedOrigins = [
   'http://localhost:3000',
   'http://localhost:5000',
   'http://127.0.0.1:5500',
+  'https://sa-product.vercel.app',
+  process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
   process.env.CLIENT_URL
 ].filter(Boolean);
 
