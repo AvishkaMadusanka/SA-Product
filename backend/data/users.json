@@ -1,0 +1,18 @@
+[
+  {
+    "id": "usr-1797859251718-qy60r",
+    "email": "admin@saproduct.lk",
+    "name": "SA Admin",
+    "role": "admin",
+    "passwordHash": "$2b$12$hhGjDhobyXZQIIIjqn8pO.tJ4cIyQ1a/vGcwOm7kO5/B.UtIQVDVS",
+    "createdAt": "2026-12-21T13:20:51.722Z"
+  },
+  {
+    "id": "usr-1798448591000-admin",
+    "email": "admin@saproduct.com",
+    "name": "SA Admin",
+    "role": "admin",
+    "passwordHash": "$2b$12$x9QVKgGKIiNSEERwRqvEWOYoOCRyWs8bGznZm.faa.SkgreroxEQu",
+    "createdAt": "2026-12-28T05:53:11.000Z"
+  }
+]
