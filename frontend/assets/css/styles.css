@@ -1609,14 +1609,14 @@ body.owner-mode .owner-only {
     position: fixed;
     right: 20px;
     bottom: 80px;
-    width: min(360px, calc(100vw - 40px));
-    background: #fff;
-    border-radius: 16px;
-    padding: 18px;
+    width: min(520px, calc(100vw - 32px));
+    background: linear-gradient(145deg, #ffffff 0%, #fff5f9 100%);
+    border-radius: 22px;
+    padding: 24px;
     z-index: 2201;
     box-shadow: 0 18px 45px rgba(0, 0, 0, 0.18);
     border: 1px solid rgba(233, 30, 99, 0.2);
-    max-height: calc(100vh - 110px);
+    max-height: calc(100vh - 80px);
     overflow-y: auto;
 }
 
