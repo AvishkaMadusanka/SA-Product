@@ -2317,7 +2317,20 @@ body.owner-mode .owner-admin-panel.active {
 
 .feedback-toast i {
     font-size: 20px;
+    flex-shrink: 0;
 }
+@media (max-width: 600px) {
+    .feedback-toast {
+        width: calc(100vw - 32px);
+        max-width: calc(100vw - 32px);
+        padding: 14px 18px;
+        border-radius: 16px;
+        font-size: 14px;
+        text-align: left;
+        top: 16px;
+    }
+}
+
 
 
 
