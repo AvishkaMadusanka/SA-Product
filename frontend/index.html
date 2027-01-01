@@ -872,6 +872,16 @@
             </div>
         </div>
         <p class="owner-admin-note">Add a new photo to any category. Photos are saved in this browser.</p>
+
+        <div style="background: rgba(255, 105, 180, 0.08); border: 1px solid rgba(255, 105, 180, 0.3); border-radius: 10px; padding: 12px; margin-bottom: 16px;">
+            <h4 style="margin: 0 0 8px 0; font-size: 14px; color: #ff69b4;"><i class="fas fa-folder-plus"></i> Create New Category</h4>
+            <input id="newCategoryName" type="text" placeholder="Category Name (e.g. Anniversary Cakes)" style="width: 100%; padding: 8px; margin-bottom: 8px; border-radius: 6px; border: 1px solid #ddd; box-sizing: border-box;">
+            <input id="newCategoryDesc" type="text" placeholder="Short description (optional)" style="width: 100%; padding: 8px; margin-bottom: 8px; border-radius: 6px; border: 1px solid #ddd; box-sizing: border-box;">
+            <button type="button" class="btn btn-primary" onclick="createNewCategory()" style="width: 100%; padding: 8px;">
+                <i class="fas fa-plus"></i> Create Category
+            </button>
+        </div>
+
         <label for="adminCategorySelect">Category</label>
         <select id="adminCategorySelect">
             <option value="birthday">Birthday Cakes</option>
@@ -920,6 +930,8 @@
         const ORDER_LIST_KEY = 'saCakeOrderList';
         const ORDER_RECEIVER_EMAIL = 'ayeshachamali4@gmail.com';
         const ORDER_RECEIVER_WHATSAPP = '94719323620';
+
+        const CUSTOM_CATEGORIES_KEY = 'sa_custom_categories_v1';
 
         const categoryConfig = {
             birthday: { folder: 'Birthday Cakes', gridId: 'birthdayGrid', altPrefix: 'Birthday Cake' },
@@ -1068,7 +1080,134 @@
             alert('Logged out from Admin mode.');
         }
 
+        function getCustomCategories() {
+            try {
+                const raw = localStorage.getItem(CUSTOM_CATEGORIES_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveCustomCategories(list) {
+            localStorage.setItem(CUSTOM_CATEGORIES_KEY, JSON.stringify(list));
+        }
+
+        function registerCustomCategoryInUI(cat) {
+            if (!cat || !cat.key || categoryConfig[cat.key]) return;
+            const gridId = 'customGrid_' + cat.key;
+            categoryConfig[cat.key] = {
+                folder: cat.name,
+                gridId: gridId,
+                altPrefix: cat.name
+            };
+
+            const select = document.getElementById('adminCategorySelect');
+            if (select && !select.querySelector(`option[value="${cat.key}"]`)) {
+                const opt = document.createElement('option');
+                opt.value = cat.key;
+                opt.textContent = cat.name;
+                select.appendChild(opt);
+            }
+
+            const cakesGrid = document.querySelector('.cakes-grid');
+            if (cakesGrid && !document.getElementById('card_' + cat.key)) {
+                const card = document.createElement('div');
+                card.className = 'cake-card';
+                card.id = 'card_' + cat.key;
+                card.onclick = () => openCustomCategoryGallery(cat.key);
+                const added = getAddedImagesForCategory(cat.key);
+                const coverSrc = added.length ? added[0] : 'assets/images/cakes/custom/1.jpg';
+                card.innerHTML = `
+                    <div class="cake-image">
+                        <img src="${coverSrc}" alt="${cat.name}" style="width: 100%; height: 100%; object-fit: cover;">
+                    </div>
+                    <h3>${cat.name}</h3>
+                    <p>${cat.description || 'Delicious handcrafted cakes for your special occasion.'}</p>
+                    <a href="#" class="explore-link" onclick="event.stopPropagation(); openCustomCategoryGallery('${cat.key}'); return false;">Explore <i class="fas fa-arrow-right"></i></a>
+                `;
+                cakesGrid.appendChild(card);
+            }
+
+            if (!document.getElementById('galleryModal_' + cat.key)) {
+                const modal = document.createElement('div');
+                modal.id = 'galleryModal_' + cat.key;
+                modal.className = 'gallery-modal';
+                modal.innerHTML = `
+                    <div class="gallery-content">
+                        <div class="gallery-header">
+                            <h2>${cat.name} Gallery</h2>
+                            <button class="close-gallery" onclick="closeCustomCategoryGallery('${cat.key}')">&times;</button>
+                        </div>
+                        <div id="${gridId}" class="gallery-grid"></div>
+                    </div>
+                `;
+                document.body.appendChild(modal);
+            }
+        }
+
+        function loadCustomCategories() {
+            const list = getCustomCategories();
+            list.forEach(registerCustomCategoryInUI);
+        }
+
+        function createNewCategory() {
+            if (!isOwnerMode()) {
+                promptOwnerLogin();
+                return;
+            }
+            const nameInput = document.getElementById('newCategoryName');
+            const descInput = document.getElementById('newCategoryDesc');
+            const name = nameInput ? nameInput.value.trim() : '';
+            const description = descInput ? descInput.value.trim() : '';
+
+            if (!name) {
+                alert('Please enter a category name.');
+                return;
+            }
+
+            const key = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+            if (!key || categoryConfig[key]) {
+                alert('A category with this name already exists.');
+                return;
+            }
+
+            const newCat = { key, name, description };
+            const list = getCustomCategories();
+            list.push(newCat);
+            saveCustomCategories(list);
+            registerCustomCategoryInUI(newCat);
+            renderCategoryGallery(key);
+
+            const select = document.getElementById('adminCategorySelect');
+            if (select) select.value = key;
+            renderAdminUploadedList();
+
+            if (nameInput) nameInput.value = '';
+            if (descInput) descInput.value = '';
+            alert(`Category "${name}" created!`);
+        }
+
+        function openCustomCategoryGallery(key) {
+            renderCategoryGallery(key);
+            const modal = document.getElementById('galleryModal_' + key);
+            if (modal) {
+                modal.classList.add('active');
+                setModalOpenState(true);
+            }
+        }
+
+        function closeCustomCategoryGallery(key) {
+            const modal = document.getElementById('galleryModal_' + key);
+            if (modal) {
+                modal.classList.remove('active');
+                setModalOpenState(false);
+            }
+        }
+
         function initializeOwnerMode() {
+            loadCustomCategories();
             const params = new URLSearchParams(window.location.search);
             if (params.get('owner') === '1' && !isOwnerMode()) {
                 promptOwnerLogin();
